@@ -20,3 +20,11 @@ find "$HOME" -name '*.png' -size +0 | grep .
 video=$(find "$HOME" -name '*.mp4' | head -1)
 ffprobe -v error -select_streams v -show_entries stream=codec_name "$video"
 ffmpeg -v error -i "$video" -f null -
+wait "$pid"
+python3 -m unittest test_clips
+/usr/bin/python3 package/usr/share/clipharbor/clips.py &
+tool=$!
+sleep 4
+kill -0 "$tool"
+import -window root -trim +repage preview/tools.png
+kill "$tool"
