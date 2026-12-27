@@ -28,6 +28,8 @@ def job(source, mode, start, length, destination):
 
 
 def export(source, mode, start, length, destination):
+    if Path(destination).exists() or Path(destination).is_symlink():
+        raise ValueError("Choose a new output file.")
     result = subprocess.run(job(source, mode, start, length, destination),
                             capture_output=True, text=True, errors="replace")
     if result.returncode:
