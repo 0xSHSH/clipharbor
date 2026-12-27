@@ -55,4 +55,4 @@ jobs:
         run: |
           git archive --format=zip --prefix=ClipHarbor/ -o dist/ClipHarbor-Source.zip HEAD
           (cd dist && sha256sum -c SHA256SUMS && sha256sum ClipHarbor-Source.zip >> SHA256SUMS)
-          gh release create "$GITHUB_REF_NAME" --verify-tag --prerelease --title "ClipHarbor 1.0 · Developer Preview" --notes "ClipHarbor edition by Shanmukh Sharma. Ubuntu 24.04 x86-64 package, source and checksums. X11 smoke tested. Wayland and physical devices need field testing. See LICENSE for non-commercial terms." dist/*
+          gh release create "$GITHUB_REF_NAME" --verify-tag --prerelease --title "ClipHarbor 1.0 · Preview 2" --notes "ClipHarbor by Shanmukh Sharma. Updated Inter typography, charcoal theme and redesigned Clip Tools. Ubuntu 24.04 x86-64 package, source and checksums. X11 smoke tested. Wayland and physical devices need field testing. See LICENSE for non-commercial terms." dist/*
