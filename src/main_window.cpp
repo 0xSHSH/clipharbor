@@ -33,24 +33,24 @@ double border_content_scale() {
 }
 
 const char* kCss = R"CSS(
-window.wr, .wr { background: #0b1324; color: #f4f7ff; font-family: "Inter", "Cantarell", "Noto Sans", sans-serif; font-size: 13px; }
-headerbar.wr { background: #0b1324; border-bottom: 1px solid #253450; box-shadow: none; min-height: 44px; }
-headerbar.wr .title { color: #f4f7ff; font-weight: 600; }
-.wr stackswitcher button { background: transparent; border: none; box-shadow: none; color: #abbcd7; border-radius: 6px; padding: 4px 12px; min-height: 0; }
-.wr stackswitcher button:checked { background: #20314f; color: #f4f7ff; }
-.wr .card { background: #121f36; border: 1px solid #30425f; border-radius: 10px; padding: 14px; }
-.wr .timer { font-size: 40px; font-weight: 700; font-feature-settings: "tnum"; letter-spacing: 1px; }
-.wr .muted { color: #abbcd7; }
-.wr .section { color: #abbcd7; font-size: 11px; font-weight: 600; letter-spacing: 1px; }
-.wr .dot { color: #59dfc1; font-size: 14px; }
+window.wr, .wr { background: #0f1012; color: #e6e6e8; font-family: "Inter", "Cantarell", "Noto Sans", sans-serif; font-size: 14px; }
+headerbar.wr { background: #0f1012; border-bottom: 1px solid #1f2024; box-shadow: none; min-height: 44px; }
+headerbar.wr .title { color: #e6e6e8; font-weight: 600; }
+.wr stackswitcher button { background: transparent; border: none; box-shadow: none; color: #a7a8b3; border-radius: 6px; padding: 4px 12px; min-height: 0; }
+.wr stackswitcher button:checked { background: #1d1e22; color: #e6e6e8; }
+.wr .card { background: #15161a; border: 1px solid #23252a; border-radius: 10px; padding: 14px; }
+.wr .timer { font-size: 54px; font-weight: 300; font-feature-settings: "tnum"; letter-spacing: 1px; }
+.wr .muted { color: #a7a8b3; }
+.wr .section { color: #a7a8b3; font-size: 11px; font-weight: 600; letter-spacing: 1px; }
+.wr .dot { color: #4a4c53; font-size: 14px; }
 .wr .dot.rec { color: #e5484d; }
 .wr .dot.paused { color: #f5a524; }
 .wr .error { color: #ff6b70; }
-.wr button { background: #20314f; color: #f4f7ff; border: 1px solid #354868; border-radius: 8px; box-shadow: none; text-shadow: none; padding: 8px 14px; background-image: none; }
-.wr button:hover { background: #28446b; }
-.wr button:disabled { color: #889cb9; background: #121f36; border-color: #253450; }
-.wr button.primary { background: #1661cc; border-color: #1661cc; color: #fff; font-weight: 600; }
-.wr button.primary:hover { background: #2877d8; }
+.wr button { background: #1d1e22; color: #e6e6e8; border: 1px solid #2a2c32; border-radius: 8px; box-shadow: none; text-shadow: none; padding: 8px 14px; background-image: none; }
+.wr button:hover { background: #25262b; }
+.wr button:disabled { color: #83848e; background: #15161a; border-color: #1f2024; }
+.wr button.primary { background: #5956d4; border-color: #5956d4; color: #fff; font-weight: 600; }
+.wr button.primary:hover { background: #6e7ae0; }
 .wr button.primary:disabled { background: #2a2d4a; border-color: #2a2d4a; color: #6b6f99; }
 .wr button.danger { background: #e5484d; border-color: #e5484d; color: #fff; font-weight: 600; }
 .wr button.danger:disabled { background: #2b1b1d; border-color: #2b1b1d; color: #75484a; }
@@ -58,20 +58,24 @@ headerbar.wr .title { color: #f4f7ff; font-weight: 600; }
 .wr list, .wr row { background: transparent; }
 .wr row { border-radius: 8px; padding: 8px 10px; }
 .wr row:hover { background: #1a1b1f; }
-.wr entry { background: #121f36; border: 1px solid #354868; color: #f4f7ff; border-radius: 8px; }
+.wr entry { background: #15161a; border: 1px solid #2a2c32; color: #e6e6e8; border-radius: 8px; }
 .wr scrolledwindow, .wr viewport { background: transparent; }
-.wr switch { background: #354868; border: 1px solid #33353b; border-radius: 12px; color: transparent; }
-.wr switch:checked { background: #1661cc; border-color: #1661cc; }
-.wr switch slider { background: #f4f7ff; border: none; border-radius: 10px; }
-.seltoolbar { background: #121f36; border: 1px solid #354868; border-radius: 10px; padding: 8px 10px; }
-.wr togglebutton, .wr radiobutton { color: #f4f7ff; }
+.wr switch { background: #2a2c32; border: 1px solid #33353b; border-radius: 12px; color: transparent; }
+.wr switch:checked { background: #5956d4; border-color: #5956d4; }
+.wr switch slider { background: #e6e6e8; border: none; border-radius: 10px; }
+.seltoolbar { background: #15161a; border: 1px solid #2a2c32; border-radius: 10px; padding: 8px 10px; }
+.wr togglebutton, .wr radiobutton { color: #e6e6e8; }
 .wr togglebutton:checked { background: #3a2a2b; border-color: #e5484d; color: #ff8a8e; }
-.wr .timer { background-image: linear-gradient(115deg,#19375a,#1e2751); padding: 10px; border-radius: 16px; color: #95fae1; }
-.wr .section, .wr stackswitcher button:checked { color: #68efd2; font-weight: bold; }
-.wr .brand { font-size: 19px; font-weight: bold; color: #69efd0; }
-.wr button.primary { background: #60e4c5; color: #091e28; border-color: #60e4c5; }
-.wr button.primary:hover { background: #a2ffeb; }
-.wr .card { border-radius: 15px; }
+
+.wr .brand { font-size: 20px; font-weight: 600; letter-spacing: -0.6px; }
+.wr .timer { color: #f6f5ff; letter-spacing: 2px; }
+.wr .section { color: #b5b2ff; letter-spacing: 1.6px; }
+.wr .dot { color: #59cda2; }
+.wr button:focus { outline: 2px solid #aaa4ff; outline-offset: -2px; }
+.wr stackswitcher button:checked { background: #292743; color: #d5d2ff; }
+.wr stackswitcher button { font-weight: 500; padding: 6px 10px; }
+.wr .muted { font-size: 13px; }
+.wr button.primary { padding: 10px 18px; }
 )CSS";
 
 const char* kGrantInputScript = R"SH(
@@ -207,7 +211,7 @@ void MainWindow::build_ui() {
   apply_css();
   win_ = gtk_application_window_new(app_);
   gtk_window_set_title(GTK_WINDOW(win_), "ClipHarbor");
-  gtk_window_set_default_size(GTK_WINDOW(win_), 610, 690);
+  gtk_window_set_default_size(GTK_WINDOW(win_), 660, 740);
   add_class(win_, "wr");
 
   stack_ = gtk_stack_new();
@@ -235,7 +239,7 @@ void MainWindow::build_ui() {
 
   GtkWidget* shell = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
   gtk_box_pack_start(GTK_BOX(shell), stack_, TRUE, TRUE, 0);
-  GtkWidget* credit = css_label("ClipHarbor    /    Shanmukh Sharma", "muted", 0.5f);
+  GtkWidget* credit = css_label("ClipHarbor by Shanmukh Sharma", "muted", 0.5f);
   gtk_box_pack_end(GTK_BOX(shell), credit, FALSE, FALSE, 8);
   gtk_container_add(GTK_CONTAINER(win_), shell);
   g_signal_connect(win_, "delete-event", G_CALLBACK(+[](GtkWidget* w, GdkEvent*, gpointer d) -> gboolean {
@@ -357,7 +361,7 @@ GtkWidget* MainWindow::build_record_page() {
   GtkWidget* shots = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
   gtk_box_set_homogeneous(GTK_BOX(shots), TRUE);
   shot_full_ = gtk_button_new_with_label("Screenshot");
-  shot_region_ = gtk_button_new_with_label("Screenshot region…");
+  shot_region_ = gtk_button_new_with_label("Capture region…");
   ON_CLICK(shot_full_, self->screenshot(Rect{}));
   ON_CLICK(shot_region_, self->choose_region(true));
   gtk_box_pack_start(GTK_BOX(shots), shot_full_, TRUE, TRUE, 0);
@@ -366,7 +370,7 @@ GtkWidget* MainWindow::build_record_page() {
 
   GtkWidget* ctl = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
   gtk_box_set_homogeneous(GTK_BOX(ctl), TRUE);
-  start_btn_ = gtk_button_new_with_label("Start recording");
+  start_btn_ = gtk_button_new_with_label("●   Start recording");
   add_class(start_btn_, "primary");
   pause_btn_ = gtk_button_new_with_label("Pause");
   stop_btn_ = gtk_button_new_with_label("Stop");

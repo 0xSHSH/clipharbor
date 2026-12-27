@@ -1,10 +1,10 @@
 # ClipHarbor
 
-**Linux screen recorder and local clip editor · ClipHarbor edition by Shanmukh Sharma**
+**Linux screen recorder and local clip editor · ClipHarbor by Shanmukh Sharma**
 
 Record a walkthrough, pull out a GIF for a bug report, or save a still for your README. Capture runs in a native C++/GTK interface with GStreamer. Clip Tools starts separately when you need FFmpeg.
 
-[Download the Ubuntu preview](https://github.com/0xSHSH/clipharbor/releases/tag/v1.0.0-preview.1) · [Build checks](https://github.com/0xSHSH/clipharbor/actions/workflows/linux.yml) · [Report a bug](https://github.com/0xSHSH/clipharbor/issues)
+[Download the Ubuntu preview](https://github.com/0xSHSH/clipharbor/releases/tag/v1.0.0-preview.2) · [Build checks](https://github.com/0xSHSH/clipharbor/actions/workflows/linux.yml) · [Report a bug](https://github.com/0xSHSH/clipharbor/issues)
 
 | Recording console | Clip Tools |
 |:---:|:---:|
@@ -82,6 +82,6 @@ python3 -m unittest test_clips
 
 [Linux CI](.github/workflows/linux.yml) stages the app on Ubuntu 24.04, starts it under virtual X11, takes a screenshot, records and decodes an MP4, checks five export modes with synthetic video and audio, then packages the build. Physical microphones, webcams, Wayland sessions and low-end performance still need device testing.
 
-## Credits and licensing
+## Licensing
 
-Shanmukh Sharma developed the ClipHarbor edition, including the interface refresh, timed recording and Clip Tools. The recorder uses Wiki-Record by Mohit Sati. Its [original license](LICENSE) restricts commercial use and redistribution. The [MIT license for Clip Tools](LICENSE-tools) applies only to the separate new tool.
+[Recorder terms](LICENSE) · [Clip Tools license](LICENSE-tools)

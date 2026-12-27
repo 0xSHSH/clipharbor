@@ -45,23 +45,23 @@ def studio():
     from gi.repository import Gtk, Gdk, GLib
     style = Gtk.CssProvider()
     style.load_from_data(b"""
-    window { background: #0b1324; }
-    label { color: #dce9ff; font-size: 14px; }
-    .hero { font-size: 28px; font-weight: bold; color: #69efd0; }
-    .muted { color: #a8bad7; font-size: 13px; }
-    button, entry, spinbutton { background: #1a2c47; color: #edf4ff; text-shadow:none;
-      box-shadow:none; border:1px solid #314866; border-radius:10px; padding:8px; }
-    button:hover { background:#254464; }
-    button.go, button.go label {background:#69efd0; color:#101c37; font-weight:bold;}
+    window { font-family: "Inter", "Cantarell", sans-serif; font-size: 14px; background: #0f1012; }
+    label { color: #eeeeef; font-size: 14px; }
+    .hero { font-size: 30px; letter-spacing:-1px; font-weight:600; color:#fafaff; }
+    .muted { color: #b7b8c5; font-size: 13px; }
+    button, entry, spinbutton { background: #1d1e22; color: #edf4ff; text-shadow:none;
+      box-shadow:none; border:1px solid #34353e; border-radius:10px; padding:8px; }
+    button:hover { background:#30313b; }
+    button.go, button.go label {background:#5956d4; color:#ffffff; font-weight:bold;}
     button.go:disabled {background:#30445c;}
-    menu label {color:#426285;}
+    menu { background:#1d1e22; } menu label {color:#efefff;} .kicker {color:#bab6ff; font-size:11px; letter-spacing:1.5px; font-weight:600;} button.go:hover, button.go:hover label {background:#6965e5;}
     """)
     Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(),style,700)
     window = Gtk.Window(title="ClipHarbor • Clip tools")
     window.set_border_width(26)
     window.set_default_size(520, -1)
     window.connect("destroy", Gtk.main_quit)
-    grid = Gtk.Grid(column_spacing=14,row_spacing=12)
+    grid = Gtk.Grid(column_spacing=14,row_spacing=15)
     window.add(grid)
 
     def label(text,x,y,width=2,css="muted"):
@@ -70,9 +70,9 @@ def studio():
         grid.attach(item,x,y,width,1)
         return item
 
-    label("CLIPHARBOR    /    LOCAL EXPORT",0,0)
+    label("CLIPHARBOR    /    LOCAL EXPORT",0,0,css="kicker")
     label("Clip tools",0,1,css="hero")
-    label("Create a new file without changing the recording.",0,2)
+    label("Choose a recording and export a separate copy.",0,2)
     source = Gtk.FileChooserButton(title="Choose a recording")
     grid.attach(source,0,3,2,1)
     label("Start · seconds",0,4,1)
