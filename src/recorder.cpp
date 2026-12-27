@@ -1,0 +1,538 @@
+#include "recorder.h"
+#include "border.h"
+#include <gst/app/gstappsrc.h>
+#include <gst/video/video.h>
+#include <glib/gstdio.h>
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <mutex>
+#include <string>
+#include <unistd.h>
+
+namespace wr {
+
+namespace {
+
+std::string quote(const std::string& s) {
+  std::string o = "\"";
+  for (char c : s) {
+    if (c == '"' || c == '\\') o += '\\';
+    o += c;
+  }
+  return o + "\"";
+}
+
+bool has_element(const char* name) {
+  GstElementFactory* f = gst_element_factory_find(name);
+  if (!f) return false;
+  gst_object_unref(f);
+  return true;
+}
+
+int quantizer_for(int quality) {
+  static const int q[3] = {30, 25, 20};
+  return q[std::clamp(quality, 0, 2)];
+}
+
+}  // namespace
+
+Recorder::~Recorder() {
+  cleanup_click_audio();
+  if (pipeline_) {
+    gst_element_set_state(pipeline_, GST_STATE_NULL);
+    cleanup_cursor_overlay();
+    gst_object_unref(pipeline_);
+    pipeline_ = nullptr;
+  }
+  cleanup_cursor_overlay();
+  if (bus_watch_) g_source_remove(bus_watch_);
+  if (stop_timer_) g_source_remove(stop_timer_);
+}
+
+double Recorder::elapsed() const {
+  if (state_ == RecState::Idle) return 0;
+  gint64 now = g_get_monotonic_time();
+  gint64 paused = paused_total_us_;
+  if (state_ == RecState::Paused) paused += now - pause_start_us_;
+  return std::max<gint64>(0, now - start_us_ - paused) / 1e6;
+}
+
+void Recorder::set_state(RecState s) {
+  state_ = s;
+  if (on_state) on_state(s);
+}
+
+std::string Recorder::build_description(const RecordOptions& o, std::string& err) {
+  std::string src;
+  const int fps = o.fps;
+  crop_left_ = crop_top_ = crop_right_ = crop_bottom_ = 0;
+  cursor_overlay_ = false;
+
+  if (wayland_) {
+    if (!screencast_open(cast_, o.show_cursor, o.track_cursor, err)) return "";
+    // Ask PipeWire for plain system-memory frames instead of DMABuf/DRM
+    // modifiers. pipewiresrc prefers DMABuf caps whenever the downstream
+    // converter accepts them; on Pop!_OS/COSMIC some DMABuf modifiers cannot
+    // be imported and fail negotiation with "Internal data stream error".
+    // We already copy frames for videoconvert, so system memory avoids that
+    // path. always-copy=true also keeps frames out of the PipeWire buffer pool.
+    src = "pipewiresrc name=pwsrc fd=" + std::to_string(cast_.fd) + " path=" +
+          std::to_string(cast_.node) +
+          " always-copy=true do-timestamp=true keepalive-time=1000"
+          " ! video/x-raw(memory:SystemMemory)"
+          " ! videoconvert ! videorate ! "
+          "video/x-raw,framerate=" + std::to_string(fps) + "/1";
+    if (o.area.valid() && o.monitor.valid() && cast_.width > 0) {
+      // Region given in logical screen coordinates -> scale to the stream's pixel size.
+      double sx = double(cast_.width) / o.monitor.w, sy = double(cast_.height) / o.monitor.h;
+      int l = int((o.area.x - o.monitor.x) * sx) & ~1, t = int((o.area.y - o.monitor.y) * sy) & ~1;
+      int w = int(o.area.w * sx) & ~1, h = int(o.area.h * sy) & ~1;
+      int r = std::max(0, cast_.width - l - w), b = std::max(0, cast_.height - t - h);
+      crop_left_ = l;
+      crop_top_ = t;
+      crop_right_ = r;
+      crop_bottom_ = b;
+      src += " ! videocrop left=" + std::to_string(l) + " top=" + std::to_string(t) +
+             " right=" + std::to_string(r) + " bottom=" + std::to_string(b);
+    }
+    // Cursor-metadata mode leaves the cursor out of the frames; draw a standard
+    // arrow ourselves so the recording still shows it when requested.
+    if (cast_.cursor_metadata && o.show_cursor) {
+      cursor_overlay_ = true;
+      src += " ! videoconvert ! video/x-raw,format=BGRx ! cairooverlay name=cursor";
+    }
+  } else {
+    Rect r = o.area.valid() ? o.area : o.monitor;
+    if (!r.valid()) { err = "No display geometry available"; return ""; }
+    int w = r.w & ~1, h = r.h & ~1;               // encoders want even sizes
+    src = "ximagesrc use-damage=false show-pointer=" + std::string(o.show_cursor ? "true" : "false") +
+          " startx=" + std::to_string(r.x) + " starty=" + std::to_string(r.y) +
+          " endx=" + std::to_string(r.x + w - 1) + " endy=" + std::to_string(r.y + h - 1) +
+          " ! video/x-raw,framerate=" + std::to_string(fps) + "/1";
+  }
+
+  // The border is drawn on BGRx frames before they are converted for the encoder.
+  const std::string border = o.border_style >= 0
+      ? " ! videoconvert ! video/x-raw,format=BGRx ! cairooverlay name=border" : "";
+  std::string enc =
+      " ! queue leaky=downstream max-size-buffers=8 max-size-bytes=0 max-size-time=0" + border +
+      " ! videoconvert ! video/x-raw,format=I420"
+      " ! x264enc tune=zerolatency speed-preset=ultrafast pass=quant quantizer=" +
+      std::to_string(quantizer_for(o.quality)) + " key-int-max=" + std::to_string(fps * 2) +
+      " ! h264parse"
+      " ! queue max-size-buffers=0 max-size-bytes=0 max-size-time=3000000000 ! mux. ";
+
+  std::string mux = (o.format == "mkv") ? "matroskamux name=mux" : "mp4mux name=mux";
+  std::string audio;
+  const bool audio_sources = o.mic || o.system_audio;
+  if (audio_sources || o.click_sound) {
+    const char* aenc = has_element("avenc_aac") ? "avenc_aac bitrate=128000"
+                       : has_element("voaacenc") ? "voaacenc bitrate=128000" : nullptr;
+    bool ok = aenc && has_element("audiomixer") && has_element("audioconvert");
+    if (audio_sources) ok = ok && has_element("pulsesrc");
+    if (o.click_sound) ok = ok && has_element("appsrc");
+    if (!ok) {
+      err = o.click_sound && !audio_sources
+          ? "Click sound needs GStreamer audiomixer, appsrc and an AAC encoder (install gstreamer1.0-libav, -base and -good)."
+          : "Audio recording needs gstreamer1.0-libav (AAC), -plugins-base and -pulseaudio.";
+      return "";
+    }
+    auto branch = [&](const std::string& dev, const char* volname) {
+      std::string s = "pulsesrc provide-clock=false do-timestamp=true";
+      if (!dev.empty()) s += " device=" + quote(dev);
+      s += " ! audio/x-raw ! audioconvert ! audioresample ! audio/x-raw,rate=48000,channels=2"
+           " ! volume volume=0.7 name=" + std::string(volname) +
+           " ! queue max-size-buffers=0 max-size-bytes=0 max-size-time=3000000000 ! amix. ";
+      return s;
+    };
+    audio = "audiomixer name=amix ! audio/x-raw,rate=48000,channels=2 ! audioconvert ! " +
+            std::string(aenc) +
+            " ! aacparse ! queue max-size-buffers=0 max-size-bytes=0 max-size-time=3000000000 ! mux. ";
+    if (o.click_sound) {
+      // Deliberately non-live: the recorder pushes click-audio chunks from a
+      // timer, so they can arrive a few ms after their PTS. If this source is
+      // marked live, audiomixer clips those late chunks at its 10 ms output
+      // block boundaries, chopping the pop into a blurry crackle. As a
+      // non-live source the mixer simply waits for every pushed chunk.
+      audio += "appsrc name=clicksrc format=time block=false "
+               "! audioconvert ! audio/x-raw,rate=48000,channels=2,format=S16LE "
+               "! queue max-size-buffers=0 max-size-bytes=0 max-size-time=3000000000 ! amix. ";
+    }
+    if (o.mic) audio += branch(o.mic_device, "micvol");
+    if (o.system_audio) audio += branch(o.system_device, "sysvol");
+  }
+  return src + enc + audio + mux + " ! filesink location=" + quote(o.path);
+}
+
+bool Recorder::start(const RecordOptions& opts, std::string& err) {
+  pipeline_desc_.clear();
+  if (state_ != RecState::Idle) { err = "A recording is already in progress"; return false; }
+  if (!gst_is_initialized()) gst_init(nullptr, nullptr);
+  for (const char* el : {"x264enc", "videoconvert", "h264parse"}) {
+    if (!has_element(el)) {
+      err = std::string("Missing GStreamer element '") + el +
+            "'. Install gstreamer1.0-plugins-ugly / -good / -base.";
+      return false;
+    }
+  }
+  opts_ = opts;
+  wayland_ = session_is_wayland();
+  {
+    std::lock_guard<std::mutex> lk(cursor_mu_);
+    have_cursor_ = false;
+    cursor_visible_ = false;
+    cursor_nx_ = cursor_ny_ = 0.5;
+    cursor_px_ = cursor_py_ = 0;
+    cursor_frame_w_ = cursor_frame_h_ = 0;
+  }
+
+  gchar* dir = g_path_get_dirname(opts_.path.c_str());
+  g_mkdir_with_parents(dir, 0755);
+  g_free(dir);
+
+  std::string desc = build_description(opts_, err);
+  if (desc.empty()) return false;
+  pipeline_desc_ = desc;
+
+  GError* e = nullptr;
+  pipeline_ = gst_parse_launch(desc.c_str(), &e);
+  if (!pipeline_ || e) {
+    err = std::string("Pipeline error: ") + (e ? e->message : "unknown");
+    g_clear_error(&e);
+    if (pipeline_) { gst_object_unref(pipeline_); pipeline_ = nullptr; }
+    if (wayland_) {
+      screencast_close(cast_);
+      if (cast_.fd >= 0) { close(cast_.fd); cast_.fd = -1; }
+    }
+    return false;
+  }
+  if (opts_.border_style >= 0) attach_border(pipeline_, opts_.border_style);
+  if (cursor_overlay_) attach_cursor_overlay();
+  if (opts_.click_sound) {
+    click_src_ = gst_bin_get_by_name(GST_BIN(pipeline_), "clicksrc");
+    if (!click_src_) {
+      err = "Could not create the click sound audio source";
+      gst_element_set_state(pipeline_, GST_STATE_NULL);
+      cleanup_cursor_overlay();
+      gst_object_unref(pipeline_); pipeline_ = nullptr;
+      if (wayland_) { screencast_close(cast_); if (cast_.fd >= 0) close(cast_.fd); cast_.fd = -1; }
+      return false;
+    }
+    GstCaps* caps = gst_caps_new_simple("audio/x-raw",
+                                        "format", G_TYPE_STRING, "S16LE",
+                                        "layout", G_TYPE_STRING, "interleaved",
+                                        "rate", G_TYPE_INT, ClickSynth::kRate,
+                                        "channels", G_TYPE_INT, ClickSynth::kChannels, nullptr);
+    gst_app_src_set_caps(GST_APP_SRC(click_src_), caps);
+    gst_caps_unref(caps);
+  }
+  GstBus* bus = gst_element_get_bus(pipeline_);
+  bus_watch_ = gst_bus_add_watch(bus, bus_cb, this);
+  gst_object_unref(bus);
+
+  if (gst_element_set_state(pipeline_, GST_STATE_PLAYING) == GST_STATE_CHANGE_FAILURE) {
+    err = "Could not start the capture pipeline";
+    gst_element_set_state(pipeline_, GST_STATE_NULL);
+    cleanup_cursor_overlay();
+    g_source_remove(bus_watch_); bus_watch_ = 0;
+    if (click_src_) { gst_object_unref(click_src_); click_src_ = nullptr; }
+    gst_object_unref(pipeline_); pipeline_ = nullptr;
+    if (wayland_) { screencast_close(cast_); if (cast_.fd >= 0) close(cast_.fd); cast_.fd = -1; }
+    return false;
+  }
+  start_us_ = g_get_monotonic_time();
+  paused_total_us_ = 0;
+  if (click_src_) {
+    click_synth_.reset();
+    click_samples_ = 0;
+    click_timer_ = g_timeout_add(10, click_timer_cb, this);
+  }
+  set_state(RecState::Recording);
+  return true;
+}
+
+void Recorder::pause() {
+  if (state_ != RecState::Recording || !pipeline_) return;
+  // For live sources the running time stops while PAUSED, so the file has no gap.
+  gst_element_set_state(pipeline_, GST_STATE_PAUSED);
+  pause_start_us_ = g_get_monotonic_time();
+  set_state(RecState::Paused);
+}
+
+void Recorder::resume() {
+  if (state_ != RecState::Paused || !pipeline_) return;
+  paused_total_us_ += g_get_monotonic_time() - pause_start_us_;
+  gst_element_set_state(pipeline_, GST_STATE_PLAYING);
+  set_state(RecState::Recording);
+}
+
+void Recorder::stop() {
+  if (!pipeline_ || state_ == RecState::Idle || state_ == RecState::Stopping) return;
+  if (state_ == RecState::Paused) {
+    paused_total_us_ += g_get_monotonic_time() - pause_start_us_;
+    gst_element_set_state(pipeline_, GST_STATE_PLAYING);
+  }
+  set_state(RecState::Stopping);
+  end_click_audio();
+  gst_element_send_event(pipeline_, gst_event_new_eos());   // muxer writes its index on EOS
+  stop_timer_ = g_timeout_add_seconds(10, stop_timeout_cb, this);
+}
+
+void Recorder::set_mic_muted(bool m) {
+  if (!pipeline_) return;
+  GstElement* v = gst_bin_get_by_name(GST_BIN(pipeline_), "micvol");
+  if (v) { g_object_set(v, "mute", m, nullptr); gst_object_unref(v); }
+}
+
+void Recorder::set_system_muted(bool m) {
+  if (!pipeline_) return;
+  GstElement* v = gst_bin_get_by_name(GST_BIN(pipeline_), "sysvol");
+  if (v) { g_object_set(v, "mute", m, nullptr); gst_object_unref(v); }
+}
+
+void Recorder::trigger_click_sound() {
+  if (!click_src_ || !opts_.click_sound || state_ != RecState::Recording) return;
+  int64_t at = int64_t(std::llround(elapsed() * ClickSynth::kRate));
+  if (at < click_samples_) at = click_samples_;
+  click_synth_.trigger(at);
+}
+
+gboolean Recorder::click_timer_cb(gpointer self) {
+  auto* r = static_cast<Recorder*>(self);
+  if (r->state_ == RecState::Recording) r->push_click_audio();
+  return G_SOURCE_CONTINUE;
+}
+
+void Recorder::push_click_audio() {
+  if (!click_src_ || !pipeline_) return;
+  const int64_t target = int64_t(std::llround(elapsed() * ClickSynth::kRate));
+  int64_t frames = target - click_samples_;
+  if (frames <= 0) return;
+
+  // If the app was stalled for a long time, don't build a huge catch-up buffer.
+  if (frames > ClickSynth::kRate) {
+    click_samples_ = target - ClickSynth::kRate / 100;
+    frames = target - click_samples_;
+  }
+
+  const size_t bytes = size_t(frames) * ClickSynth::kChannels * sizeof(int16_t);
+  GstBuffer* buf = gst_buffer_new_allocate(nullptr, bytes, nullptr);
+  if (!buf) return;
+  GstMapInfo map;
+  if (!gst_buffer_map(buf, &map, GST_MAP_WRITE)) {
+    gst_buffer_unref(buf);
+    return;
+  }
+  click_synth_.mix(click_samples_, int(frames), reinterpret_cast<int16_t*>(map.data));
+  gst_buffer_unmap(buf, &map);
+  GST_BUFFER_PTS(buf) = gst_util_uint64_scale(click_samples_, GST_SECOND, ClickSynth::kRate);
+  GST_BUFFER_DURATION(buf) = gst_util_uint64_scale(frames, GST_SECOND, ClickSynth::kRate);
+  gst_app_src_push_buffer(GST_APP_SRC(click_src_), buf);
+  click_samples_ += frames;
+}
+
+void Recorder::end_click_audio() {
+  if (click_timer_) {
+    g_source_remove(click_timer_);
+    click_timer_ = 0;
+  }
+  if (!click_src_) return;
+  push_click_audio();
+  gst_app_src_end_of_stream(GST_APP_SRC(click_src_));
+}
+
+void Recorder::cleanup_click_audio() {
+  if (click_timer_) {
+    g_source_remove(click_timer_);
+    click_timer_ = 0;
+  }
+  if (click_src_) {
+    gst_object_unref(click_src_);
+    click_src_ = nullptr;
+  }
+  click_synth_.reset();
+  click_samples_ = 0;
+}
+
+void Recorder::attach_cursor_overlay() {
+  GstElement* pwsrc = gst_bin_get_by_name(GST_BIN(pipeline_), "pwsrc");
+  if (pwsrc) {
+    GstPad* pad = gst_element_get_static_pad(pwsrc, "src");
+    if (pad) {
+      cursor_probe_pad_ = pad;  // keep the ref until cleanup
+      cursor_probe_id_ = gst_pad_add_probe(pad, GST_PAD_PROBE_TYPE_BUFFER, cursor_probe_cb,
+                                           this, nullptr);
+    }
+    gst_object_unref(pwsrc);
+  }
+  GstElement* el = gst_bin_get_by_name(GST_BIN(pipeline_), "cursor");
+  if (el) {
+    g_signal_connect(el, "draw", G_CALLBACK(cursor_draw_cb), this);
+    gst_object_unref(el);
+  }
+}
+
+void Recorder::cleanup_cursor_overlay() {
+  if (cursor_probe_pad_) {
+    if (cursor_probe_id_) gst_pad_remove_probe(cursor_probe_pad_, cursor_probe_id_);
+    cursor_probe_id_ = 0;
+    gst_object_unref(cursor_probe_pad_);
+    cursor_probe_pad_ = nullptr;
+  }
+}
+
+GstPadProbeReturn Recorder::cursor_probe_cb(GstPad*, GstPadProbeInfo* info, gpointer self) {
+  auto* r = static_cast<Recorder*>(self);
+  GstBuffer* buf = GST_PAD_PROBE_INFO_BUFFER(info);
+  if (buf) r->update_cursor_from_buffer(buf);
+  return GST_PAD_PROBE_OK;
+}
+
+void Recorder::update_cursor_from_buffer(GstBuffer* buf) {
+  if (!buf || !cast_.cursor_metadata) return;
+  GstVideoMeta* vm = gst_buffer_get_video_meta(buf);
+  const int sw = vm ? int(vm->width) : cast_.width;
+  const int sh = vm ? int(vm->height) : cast_.height;
+  if (sw <= 0 || sh <= 0) return;
+  const int fw = std::max(1, sw - crop_left_ - crop_right_);
+  const int fh = std::max(1, sh - crop_top_ - crop_bottom_);
+  const GQuark cursor_q = g_quark_from_static_string("cursor");
+  GstVideoRegionOfInterestMeta* found = nullptr;
+  gpointer state = nullptr;
+  while (GstMeta* meta = gst_buffer_iterate_meta_filtered(
+             buf, &state, GST_VIDEO_REGION_OF_INTEREST_META_API_TYPE)) {
+    auto* roi = reinterpret_cast<GstVideoRegionOfInterestMeta*>(meta);
+    if (roi->roi_type == cursor_q) {
+      found = roi;
+      break;
+    }
+  }
+  std::lock_guard<std::mutex> lk(cursor_mu_);
+  cursor_frame_w_ = fw;
+  cursor_frame_h_ = fh;
+  if (!found) {
+    cursor_visible_ = false;
+    return;
+  }
+  const int rx = int(found->x) - crop_left_;
+  const int ry = int(found->y) - crop_top_;
+  cursor_visible_ = true;
+  cursor_px_ = rx;
+  cursor_py_ = ry;
+  cursor_nx_ = double(rx) / double(fw);
+  cursor_ny_ = double(ry) / double(fh);
+  have_cursor_ = true;
+}
+
+bool Recorder::cursor_normalized(double& x, double& y) const {
+  std::lock_guard<std::mutex> lk(cursor_mu_);
+  if (!have_cursor_) return false;
+  x = cursor_nx_;
+  y = cursor_ny_;
+  return true;
+}
+
+void Recorder::cursor_draw_cb(GstElement*, cairo_t* cr, guint64, guint64, gpointer self) {
+  auto* r = static_cast<Recorder*>(self);
+  bool visible = false;
+  int px = 0, py = 0, fh = 0;
+  {
+    std::lock_guard<std::mutex> lk(r->cursor_mu_);
+    visible = r->cursor_visible_;
+    px = r->cursor_px_;
+    py = r->cursor_py_;
+    fh = r->cursor_frame_h_;
+  }
+  if (!visible) return;
+  cairo_surface_t* surf = cairo_get_target(cr);
+  if (cairo_surface_get_type(surf) == CAIRO_SURFACE_TYPE_IMAGE) {
+    fh = cairo_image_surface_get_height(surf);
+  }
+  const double size = std::clamp((fh > 0 ? fh / 45.0 : 24.0), 18.0, 48.0);
+  cairo_save(cr);
+  cairo_translate(cr, px, py);
+  cairo_scale(cr, size / 24.0, size / 24.0);
+  cairo_move_to(cr, 0, 0);
+  cairo_line_to(cr, 0, 20);
+  cairo_line_to(cr, 4.5, 15.5);
+  cairo_line_to(cr, 8.0, 23.5);
+  cairo_line_to(cr, 11.5, 22.0);
+  cairo_line_to(cr, 8.0, 14.3);
+  cairo_line_to(cr, 14.2, 14.3);
+  cairo_close_path(cr);
+  cairo_set_source_rgba(cr, 0, 0, 0, 0.35);
+  cairo_set_line_width(cr, 2.8);
+  cairo_stroke_preserve(cr);
+  cairo_set_source_rgb(cr, 1, 1, 1);
+  cairo_fill_preserve(cr);
+  cairo_set_source_rgb(cr, 0.1, 0.1, 0.1);
+  cairo_set_line_width(cr, 1.4);
+  cairo_stroke(cr);
+  cairo_restore(cr);
+}
+
+gboolean Recorder::bus_cb(GstBus*, GstMessage* msg, gpointer self) {
+  static_cast<Recorder*>(self)->handle_message(msg);
+  return G_SOURCE_CONTINUE;
+}
+
+gboolean Recorder::stop_timeout_cb(gpointer self) {
+  auto* r = static_cast<Recorder*>(self);
+  r->stop_timer_ = 0;
+  if (r->state_ == RecState::Stopping) r->finish(false, "Timed out while finalizing the file");
+  return G_SOURCE_REMOVE;
+}
+
+void Recorder::handle_message(GstMessage* msg) {
+  switch (GST_MESSAGE_TYPE(msg)) {
+    case GST_MESSAGE_EOS:
+      finish(true, "");
+      break;
+    case GST_MESSAGE_ERROR: {
+      GError* e = nullptr;
+      gchar* dbg = nullptr;
+      gst_message_parse_error(msg, &e, &dbg);
+      const gchar* src = GST_MESSAGE_SRC_NAME(msg);
+      std::string text = e ? e->message : "Unknown pipeline error";
+      if (dbg && *dbg) {
+        text += " (";
+        if (src && *src) { text += src; text += ": "; }
+        text += dbg;
+        text += ")";
+      }
+      g_printerr("clipharbor: GStreamer error from %s: %s\n", src ? src : "pipeline",
+                 text.c_str());
+      if (!pipeline_desc_.empty())
+        g_printerr("clipharbor: pipeline: %s\n", pipeline_desc_.c_str());
+      g_clear_error(&e);
+      g_free(dbg);
+      finish(false, text);
+      break;
+    }
+    default:
+      break;
+  }
+}
+
+void Recorder::finish(bool ok, const std::string& err) {
+  if (!pipeline_) return;
+  if (stop_timer_) { g_source_remove(stop_timer_); stop_timer_ = 0; }
+  cleanup_click_audio();
+  gst_element_set_state(pipeline_, GST_STATE_NULL);
+  cleanup_cursor_overlay();
+  gst_object_unref(pipeline_);
+  pipeline_ = nullptr;
+  if (bus_watch_) { g_source_remove(bus_watch_); bus_watch_ = 0; }
+  if (wayland_) {
+    screencast_close(cast_);
+    if (cast_.fd >= 0) { close(cast_.fd); cast_.fd = -1; }
+  }
+  std::string path = opts_.path;
+  set_state(RecState::Idle);
+  if (ok) { if (on_finished) on_finished(path); }
+  else if (on_error) on_error(err);
+}
+
+}  // namespace wr

@@ -1,0 +1,22 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=ClipHarbor
+GenericName=Screen Recorder
+Comment=Lightweight screen recorder and screenshot tool
+Exec=clipharbor
+Icon=clipharbor
+Terminal=false
+Categories=AudioVideo;Video;Recorder;GTK;
+Keywords=screen;record;recorder;screenshot;capture;video;
+StartupNotify=true
+StartupWMClass=clipharbor
+Actions=Screenshot;Record;
+
+[Desktop Action Screenshot]
+Name=Screenshot
+Exec=clipharbor --screenshot-region
+
+[Desktop Action Record]
+Name=Open recording controls
+Exec=clipharbor --show
