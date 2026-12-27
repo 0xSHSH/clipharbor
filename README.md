@@ -1,14 +1,39 @@
-# ClipHarbor
+<p align="center"><img src="docs/harbor.png" width="100%" alt="ClipHarbor · Linux screen recorder · Record your screen. Keep the best part."></p>
 
-**Linux screen recorder and local clip editor · ClipHarbor by Shanmukh Sharma**
+<p align="center"><b>ClipHarbor by <a href="https://github.com/0xSHSH">Shanmukh Sharma</a></b><br>
+Capture a Linux desktop, narrate a walkthrough and turn the useful seconds into a clip or GIF.</p>
 
-Record a walkthrough, pull out a GIF for a bug report, or save a still for your README. Capture runs in a native C++/GTK interface with GStreamer. Clip Tools starts separately when you need FFmpeg.
+<p align="center">
+<a href="https://github.com/0xSHSH/clipharbor/releases/download/v1.0.0-preview.3/clipharbor-amd64.deb"><b>Download for Ubuntu 24.04 · x86-64</b></a> &nbsp; · &nbsp;
+<a href="https://github.com/0xSHSH/clipharbor/releases/tag/v1.0.0-preview.3">Preview 3 &amp; checksums</a> &nbsp; · &nbsp;
+<a href="https://github.com/0xSHSH/clipharbor/releases/download/v1.0.0-preview.3/ClipHarbor-Source.zip">Source ZIP</a>
+</p>
 
-[Download the Ubuntu preview](https://github.com/0xSHSH/clipharbor/releases/tag/v1.0.0-preview.2) · [Build checks](https://github.com/0xSHSH/clipharbor/actions/workflows/linux.yml) · [Report a bug](https://github.com/0xSHSH/clipharbor/issues)
+<p align="center">
+<a href="https://github.com/0xSHSH/clipharbor/actions/workflows/linux.yml"><img alt="Linux build and capture tests" src="https://github.com/0xSHSH/clipharbor/actions/workflows/linux.yml/badge.svg?branch=main"></a>
+</p>
+
+## From desktop to demo
+
+Record the full display or draw a region around one window. Keep your original MP4 and export a second file locally. The native C++17 recorder uses GTK 3 and GStreamer. Clip Tools starts separately when you need FFmpeg.
 
 | Recording console | Clip Tools |
 |:---:|:---:|
 | ![Record tab with source, audio, timer and screenshot controls](docs/console.png) | ![Clip Tools file, start, duration and export selectors](docs/tools.png) |
+
+### Try a five-second bug report
+
+1. Select **Region** and frame the control that misbehaves. Leave both audio sources off.
+2. Set **Auto-stop** to 30 seconds. Start recording and reproduce the issue.
+3. Open the saved file in **Clip tools**. If the problem appears at 14 seconds, set **Start** to 12 and **Length** to 5.
+4. Choose **GIF** and **Export a copy**. Preview the loop for private details before attaching it to your issue.
+
+| What you’re making | Capture settings | Export |
+|---|---|---|
+| A narrated lesson | Microphone, webcam, Smart Zoom and click sounds | Trim MP4 |
+| A product teaser | Custom region, border and padding | Mute MP4 |
+| A documentation cover | Frame the screen and capture a still | Screenshot or Poster PNG |
+| A voice note from a demo | Microphone on, system audio off | Audio only |
 
 ## Install
 
@@ -50,7 +75,7 @@ Open **Clip tools**, select a saved recording and enter start and length in seco
 | Audio only | An AAC track in M4A from a recording with sound |
 | Poster PNG | One still at the chosen start time |
 
-## Desktop shortcuts and troubleshooting
+## Desktop shortcuts
 
 Bind these commands in your desktop keyboard settings. Run them in the same logged-in session as the recorder.
 
@@ -63,6 +88,8 @@ clipharbor --screenshot
 clipharbor --screenshot-region
 clipharbor --quit
 ```
+
+## Troubleshooting
 
 - **Wayland** needs PipeWire, xdg-desktop-portal and the matching desktop backend. Approve the screen picker. Global pointer tracking and region selection may differ from X11.
 - **Silent audio** — check `pactl info` and `pactl list short sources`. Check the selected microphone and monitor source.
@@ -85,3 +112,8 @@ python3 -m unittest test_clips
 ## Licensing
 
 [Recorder terms](LICENSE) · [Clip Tools license](LICENSE-tools)
+
+<p align="center"><img src="data/clipharbor.svg" width="68" alt="ClipHarbor wave icon"><br>
+<b>ClipHarbor by Shanmukh Sharma</b><br>
+<a href="https://github.com/0xSHSH/clipharbor/issues/new">Report an issue</a> · Include your distro, desktop, session type and steps to reproduce.
+</p>

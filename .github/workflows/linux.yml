@@ -39,7 +39,7 @@ jobs:
             clipharbor-amd64.deb
             SHA256SUMS
   release:
-    if: github.ref == 'refs/tags/v1.0.0-preview.2'
+    if: github.ref == 'refs/tags/v1.0.0-preview.3'
     needs: build
     runs-on: ubuntu-24.04
     permissions:
@@ -55,4 +55,4 @@ jobs:
         run: |
           git archive --format=zip --prefix=ClipHarbor/ -o dist/ClipHarbor-Source.zip HEAD
           (cd dist && sha256sum -c SHA256SUMS && sha256sum ClipHarbor-Source.zip >> SHA256SUMS)
-          gh release create "$GITHUB_REF_NAME" --verify-tag --prerelease --title "ClipHarbor 1.0 · Preview 2" --notes "ClipHarbor by Shanmukh Sharma. Updated Inter typography, charcoal theme and redesigned Clip Tools. Ubuntu 24.04 x86-64 package, source and checksums. X11 smoke tested. Wayland and physical devices need field testing. See LICENSE for non-commercial terms." dist/*
+          gh release create "$GITHUB_REF_NAME" --verify-tag --prerelease --title "ClipHarbor 1.0 · Preview 3" --notes "ClipHarbor by Shanmukh Sharma. New harbor launcher icon, illustrated guide and export recipes. Ubuntu 24.04 x86-64 package, source and checksums. X11 smoke tested. Wayland and physical devices need field testing. See LICENSE for non-commercial terms." dist/*
