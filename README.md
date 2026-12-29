@@ -117,3 +117,10 @@ python3 -m unittest test_clips
 <b>ClipHarbor by Shanmukh Sharma</b><br>
 <a href="https://github.com/0xSHSH/clipharbor/issues/new">Report an issue</a> · Include your distro, desktop, session type and steps to reproduce.
 </p>
+
+
+---
+
+If you found this repository useful, you can support [Shanmukh Sharma’s open-source work](https://buymeacoffee.com/shanmukhsharma).
+
+[![Buy me a coffee](https://img.shields.io/badge/Buy_me_a_coffee-FFDD00?style=flat-square&logo=buymeacoffee&logoColor=000000)](https://buymeacoffee.com/shanmukhsharma)
